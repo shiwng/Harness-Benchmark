@@ -1,6 +1,6 @@
-# Harness Benchmark
+<h1 align="center">Harness Benchmark</h1>
 
-**Independent research on the execution layer of coding agents.**
+<p align="center"><strong>Measure the harness, not just the model.</strong></p>
 
 How does changing the harness affect correctness, latency and resource consumption when the model and workload are held fixed?
 
@@ -77,9 +77,9 @@ Unverified identity or controls exclude a pair from the controlled track. Native
 Within repeat block $r$, randomly permute the harness order using a recorded scheduling seed $s_{ir}$:
 
 ```math
-\pi_{ir}=\operatorname{Permute}(\mathcal H;s_{ir}),
+\pi_{ir}=\mathrm{Permute}(\mathcal H;s_{ir}),
 \qquad
-W_{hir}^{(0)}=\operatorname{Copy}(S_i).
+W_{hir}^{(0)}=\mathrm{Copy}(S_i).
 ```
 
 $S_i$: frozen snapshot. Reset workspace and session each run; the scheduling seed controls order, not model randomness.
@@ -108,15 +108,15 @@ graph TD
 Planned normalized adapter contract:
 
 ```math
-A_h:(M_b,W_i^{(0)})
-\mapsto
+A_h(M_b,W_i^{(0)})
+=
 (\mathrm{status},\mathrm{events},\mathrm{artifactRefs},\mathrm{usage},t_0,t_1).
 ```
 
 ```math
 \begin{aligned}
-\mathrm{BlockID} &= \operatorname{Hash}(M_b,h,\mathrm{adapterVersion})\\
-\mathrm{RecordDigest} &= \operatorname{Hash}(\operatorname{Canonical}(E_{hir}))
+\mathrm{BlockID} &= \mathrm{Hash}(M_b,h,\mathrm{adapterVersion})\\
+\mathrm{RecordDigest} &= \mathrm{Hash}(\mathrm{Canonical}(E_{hir}))
 \end{aligned}
 ```
 
@@ -173,7 +173,7 @@ Secondary: success conditional on start.
 \sum_{i\in\mathcal I_h^+}
 \frac{\sum_{r=1}^{R_i}Y_{hir}}{\sum_{r=1}^{R_i}A_{hir}},
 \quad
-\mathcal I_h^+=\left\{i:\sum_r A_{hir}>0\right\}.
+\mathcal I_h^+=\left\{i\mid\sum_r A_{hir}>0\right\}.
 ```
 
 Report task/repeat counts, exclusions, no-starts and inconclusive cases. Zero denominator: N/A.
@@ -191,13 +191,13 @@ d_i^{ab}=
 \frac{1}{|\mathcal I_{ab}|}\sum_{i\in\mathcal I_{ab}} d_i^{ab}.
 ```
 
-$\mathcal I_{ab}=\{i:|\mathcal B_i^{ab}|>0\}$. Equal task weights. For attempt-conditioned sensitivity, restrict to blocks started by both; disclose reduced counts.
+$\mathcal I_{ab}=\{i\mid|\mathcal B_i^{ab}|>0\}$. Equal task weights. For attempt-conditioned sensitivity, restrict to blocks started by both; disclose reduced counts.
 
 Resample independent task blocks, preserving all matched repetitions. For $k=1,\ldots,K$:
 
 ```math
 \begin{aligned}
-(i_1^{*(k)},\ldots,i_n^{*(k)}) &\sim \operatorname{Bootstrap}(\mathcal I_{ab}),\\
+(i_1^{*(k)},\ldots,i_n^{*(k)}) &\sim \mathrm{Bootstrap}(\mathcal I_{ab}),\\
 \hat\Delta_{ab}^{*(k)} &=\frac{1}{n}\sum_{j=1}^{n}d_{i_j^{*(k)}}^{ab},\\
 \mathrm{CI}_{95\%}&=
 \left[Q_{0.025}(\hat\Delta^*),Q_{0.975}(\hat\Delta^*)\right].
@@ -243,7 +243,7 @@ $K_{hir}=1$ if cost is known for the stated cost type; otherwise $0$.
 \frac{\sum_{i,r} K_{hir}A_{hir}}{\sum_{i,r}A_{hir}},
 \qquad
 \bar C_h^{\mathrm{known}}=
-\frac{\sum_{(i,r):K_{hir}A_{hir}=1} C_{hir}}
+\frac{\sum_{(i,r)\mid K_{hir}A_{hir}=1} C_{hir}}
 {\sum_{i,r}K_{hir}A_{hir}}.
 ```
 
