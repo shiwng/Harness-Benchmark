@@ -1,103 +1,281 @@
 # Harness Benchmark
 
-### Measuring the layer around the model
+**Independent research on the execution layer of coding agents.**
 
-Two coding agents can use the same model and return different results. The harness decides how context is assembled, which tools the model can call, how failures are handled, and when a session ends.
+How does changing the harness affect correctness, latency and resource consumption when the model and workload are held fixed?
 
-Harness Benchmark is an independent research project to measure those differences under controlled conditions. The first comparison will cover Claude Code, Codex, Pi and OpenCode wherever their documented interfaces support a comparable configuration.
+**Status:** research design. Implementation and measurements are pending.
 
-**Status:** research design. The runner, adapters and benchmark corpus have not been implemented. No measurements or rankings have been published.
+## 1. Planned architecture
 
-## The question
-
-For a fixed model, task and execution budget, how much does the choice of harness change the probability of completing the task correctly, the time required and the resources consumed?
-
-The intended comparison has two tracks:
-
-- Controlled: the same model revision, task, initial state, resource limits and equivalent permitted tool capabilities. Record any setting a harness does not expose. Exclude unmatched configurations from this track.
-- Native: each harness uses its documented ordinary configuration. This measures the complete workflow, including differences in defaults, memory and tools. Report these results separately.
-
-A model family name is insufficient evidence of an identical backend. If exact model identity or effective settings cannot be established, the run belongs in the native track or an explicitly unmatched group.
-
-## Benchmark design
-
-Each task starts in a fresh disposable workspace with a fixed repository snapshot or a synthetic fixture, a written goal and an independent acceptance test. The initial corpus will include focused bug fixes, test additions, repository navigation, multi-step edits and recovery from controlled tool failures.
-
-Record the harness and model identifiers, effective settings, task revision, available tools, environment, time and resource budgets, run index and observable outcome. Reset the workspace between trials. Randomize harness order within each matched block, alternate execution order, and repeat tasks to measure variation. Keep development tasks separate from the frozen evaluation set.
-
-No live customer data, account writes, real credentials or access to personal repositories. Use only documented harness interfaces and isolated fixtures. Permission requests and tool errors are recorded; the runner must retain rather than bypass them.
-
-## Metrics
-
-For harness $h$, task $i$ and repetition $r$, define
-
-$$
-Y_{hir}=\begin{cases}
-1 & \text{if all acceptance checks pass},\\
-0 & \text{if the attempted run fails}.
-\end{cases}
-$$
-
-Timeouts, crashes, exhausted budgets and failed checks remain failed attempts. Cases where the experiment could not start use a separate availability status. Publish their count alongside the attempted-run denominator. Also report completion over all scheduled, compatible runs, counting unavailable starts as unsuccessful, to reveal availability differences.
-
-The mean task success rate gives each eligible task equal weight, regardless of how many repetitions it contains:
-
-$$
-\hat p_h=\frac{1}{|I|}\sum_{i\in I}\frac{1}{R_i}\sum_{r=1}^{R_i}Y_{hir}.
-$$
-
-Here $I$ is the shared task set and $R_i$ is the number of matched attempted repetitions for task $i$. Pairwise comparisons use the same eligible blocks for both harnesses. For harnesses $a$ and $b$, the paired success difference is
-
-$$
-\hat\Delta_{ab}=\frac{1}{|I|}\sum_{i\in I}\frac{1}{R_i}
-\sum_{r=1}^{R_i}(Y_{air}-Y_{bir}).
-$$
-
-Publish the sample sizes and a 95% interval obtained by resampling task blocks while preserving matched repetitions. If the number of independent tasks is too small for a useful interval, report the paired observations and state that limitation.
-
-| Measure | Definition |
-|---|---|
-| Success | All task-specific acceptance tests pass within the budget |
-| Time | Wall-clock duration from start to termination; median and p95 |
-| Tokens | Reported input, output and cached-token counts when available |
-| Cost | Attributable observed charge, or a separately labeled estimate using dated provider rates |
-| Tool use | Observable calls, errors, retries and repeated actions |
-| Failure | Failed checks, timeouts, crashes, limits, permission blocks and unavailable starts |
-
-Show latency and consumption for all attempted runs, with successful-run summaries separately labeled. Timeouts retain their observed duration and timeout status; do not treat them as successfully completed tasks.
-
-Subscription access may not expose a per-run charge. Unknown usage or prices remain unavailable, not zero. Estimated cost, measured charges and subscription expenditure must not be pooled as if identical. Token counts inherit each provider's accounting conventions.
-
-There is no weighted overall score. A harness can trade additional execution time or tokens for a higher task success rate. Report that tradeoff.
-
-## Planned implementation
-
-The benchmark runner is planned in [Blood](https://github.com/anomalyco/blood). Its approach to declaring dependencies such as clocks and filesystems will let the runner use controlled test services. Per-harness adapters will translate documented execution interfaces into a shared run record; acceptance checks and statistics will remain independent of those adapters.
-
-Blood is pre-alpha, with breaking changes expected before 1.0. Pin a tested toolchain once the runner is implemented, record its version in each experiment and validate upgrades before changing the benchmark baseline. See the upstream [release notes](https://github.com/anomalyco/blood/releases) and [language documentation](https://github.com/anomalyco/blood/blob/dev/docs/README.md).
-
-```text
-Versioned task corpus + experiment manifest
-                    |
-             Experiment runner
-                    |
-    Claude Code / Codex / Pi / OpenCode adapters
-                    |
-          Isolated execution workspace
-                    |
-         Acceptance tests + run evidence
-                    |
-          Paired analysis + raw results
+```mermaid
+graph TD
+    C["Versioned task corpus"] --> M["Experiment manifest"]
+    V["Harness / model / tool versions"] --> M
+    B["Budgets + evaluation split"] --> M
+    M --> R["Blood experiment runner"]
+    R --> A["Normalized adapter"]
+    A --> CC["Claude Code"]
+    A --> CX["Codex"]
+    A --> PI["Pi"]
+    A --> OC["OpenCode"]
+    CC --> W["Disposable workspace"]
+    CX --> W
+    PI --> W
+    OC --> W
+    R --> L["Clock / resource monitor"]
+    W --> G["Independent grader"]
+    L --> E["Run evidence"]
+    G --> E
+    E --> S["Paired statistical analysis"]
+    S --> P["Versioned results"]
+    E --> P
 ```
 
-The first implementation will use a sequential runner. Parallel execution can be added after the sequential reference produces consistent results, with resource contention controlled in the experiment design.
+Planned language: [Blood](https://github.com/anomalyco/blood), with substitutable clock and filesystem services. Pre-alpha: pin and validate the toolchain against its [releases](https://github.com/anomalyco/blood/releases) and [docs](https://github.com/anomalyco/blood/blob/dev/docs/README.md).
 
-## Development milestones
+## 2. Experimental design
 
-1. Freeze the task schema, acceptance checks, run record and experiment protocol.
-2. Implement an offline fixture runner with deterministic test adapters.
-3. Add real harness adapters individually and verify cleanup, timeouts and failure accounting.
-4. Establish a repeated-run pilot, then freeze the evaluation corpus and comparison rules.
-5. Publish versioned results, paired differences, uncertainty intervals, raw result records and a reproducibility manifest.
+```mermaid
+graph TD
+    D["Task corpus"] --> DEV["Development set"]
+    D --> TEST["Frozen evaluation set"]
+    TEST --> CASE["Task + snapshot + acceptance checks"]
+    DEV --> PILOT["Pilot"]
+    PILOT --> LOCK["Freeze protocol"]
+    LOCK --> CASE
+    CASE --> BLK["Matched task / repeat block"]
+    BLK --> CTRL["Controlled configuration"]
+    BLK --> NAT["Native configuration"]
+    CTRL --> MATCH{"Verified comparable?"}
+    MATCH -->|Yes| CRES["Controlled results"]
+    MATCH -->|No| GAP["Unmatched record"]
+    NAT --> NRES["Native results"]
+```
 
-Results will identify exact tested versions and configurations, task coverage, excluded cases and failed attempts. A result describes the chosen corpus and experimental conditions, not a universal ranking of coding agents.
+Corpus: bug fixes, tests, navigation, multi-step edits and controlled recovery.
+
+```math
+\begin{aligned}
+h &\in \mathcal H=\{\mathrm{ClaudeCode},\mathrm{Codex},\mathrm{Pi},\mathrm{OpenCode}\}\\
+i &\in \mathcal I_{\mathrm{eval}}\\
+r &\in \{1,\ldots,R_i\}\\
+q &\in \{\mathrm{controlled},\mathrm{native}\}\\
+b &=(i,r,q)
+\end{aligned}
+```
+
+A controlled run has fixed task version, snapshot, model identity, exposed model settings, permitted capabilities, environment and budget:
+
+```math
+x_{hr}=(\mathrm{modelID},\mathrm{settings},\mathrm{tools},\mathrm{environment},\mathrm{budget}),
+\qquad x_{ar}\equiv x_{br}\ \text{on documented controls}.
+```
+
+Unverified identity or controls exclude a pair from the controlled track. Native results measure the complete workflow.
+
+Within repeat block $r$, randomly permute the harness order using a recorded scheduling seed $s_{ir}$:
+
+```math
+\pi_{ir}=\operatorname{Permute}(\mathcal H;s_{ir}),
+\qquad
+W_{hir}^{(0)}=\operatorname{Copy}(S_i).
+```
+
+$S_i$: frozen snapshot. Reset workspace and session each run; the scheduling seed controls order, not model randomness.
+
+## 3. Adapter, execution and replay
+
+```mermaid
+graph TD
+    M["Frozen manifest"] --> PRE["Preflight: version / compatibility"]
+    PRE --> OK{"Can start?"}
+    OK -->|No| NS["Unavailable start"]
+    OK -->|Yes| ENV["Create bounded workspace"]
+    ENV --> RUN["Start documented adapter"]
+    RUN --> OBS["Record observable events"]
+    OBS --> STOP{"Terminal condition?"}
+    STOP -->|No| OBS
+    STOP -->|Yes| TERM["Stop and collect evidence"]
+    TERM --> CHECK["Independent acceptance checks"]
+    CHECK --> RES["Classify outcome"]
+    NS --> REC["Persist immutable run record"]
+    RES --> REC
+    REC --> CLEAN["Remove disposable workspace"]
+    REC --> REPLAY["Inspect saved evidence"]
+```
+
+Planned normalized adapter contract:
+
+```math
+A_h:(M_b,W_i^{(0)})
+\mapsto
+(\mathrm{status},\mathrm{events},\mathrm{artifactRefs},\mathrm{usage},t_0,t_1).
+```
+
+```math
+\begin{aligned}
+\mathrm{BlockID} &= \operatorname{Hash}(M_b,h,\mathrm{adapterVersion})\\
+\mathrm{RecordDigest} &= \operatorname{Hash}(\operatorname{Canonical}(E_{hir}))
+\end{aligned}
+```
+
+$E_{hir}$: saved run record (versions, unique trial ID, status, permitted tool events, usage, grading). Replay reads evidence; rerunning creates a new trial.
+
+Synthetic or permitted disposable snapshots only. No private data, personal repositories, live account writes or fixture credentials. Record permission blocks; use documented interfaces.
+
+## 4. Outcome and coverage
+
+For a scheduled compatible run, define start and success indicators:
+
+```math
+A_{hir}=\mathbf 1\{\text{run started}\},\qquad
+Y_{hir}=\mathbf 1\{\text{completed and every independent check passed within budget}\}.
+```
+
+```math
+Y_{hir}=0
+\quad\text{for unavailable starts, timeouts, crashes, exhausted budgets, failed checks or inconclusive grading.}
+```
+
+Keep reason codes distinct. End-to-end completion does not label unavailable code defective.
+
+```mermaid
+graph TD
+    SCH["Scheduled compatible run"] --> START{"Started?"}
+    START -->|No| U["Unavailable"]
+    START -->|Yes| ATT["Attempted"]
+    ATT --> PASS["Checks passed"]
+    ATT --> FAIL["Checks failed"]
+    ATT --> LIM["Timeout / crash / budget"]
+    ATT --> INC["Permission / grader inconclusive"]
+    PASS --> SUC["Y = 1"]
+    FAIL --> UNS["Y = 0"]
+    LIM --> UNS
+    INC --> UNS
+    U --> UNS
+```
+
+$R_i$: scheduled compatible repetitions. Launch coverage and completion:
+
+```math
+\hat a_h=\frac{1}{|\mathcal I|}\sum_{i\in\mathcal I}\frac{1}{R_i}\sum_{r=1}^{R_i} A_{hir},
+\qquad
+\hat p_h=\frac{1}{|\mathcal I|}\sum_{i\in\mathcal I}\frac{1}{R_i}\sum_{r=1}^{R_i}Y_{hir}.
+```
+
+Secondary: success conditional on start.
+
+```math
+\hat p_h^{\mathrm{started}}
+=
+\frac{1}{|\mathcal I_h^+|}
+\sum_{i\in\mathcal I_h^+}
+\frac{\sum_{r=1}^{R_i}Y_{hir}}{\sum_{r=1}^{R_i}A_{hir}},
+\quad
+\mathcal I_h^+=\left\{i:\sum_r A_{hir}>0\right\}.
+```
+
+Report task/repeat counts, exclusions, no-starts and inconclusive cases. Zero denominator: N/A.
+
+## 5. Paired estimands and uncertainty
+
+For harnesses $a,b$, use the same compatible task/repeat blocks $\mathcal B_i^{ab}$, including unavailable starts:
+
+```math
+d_i^{ab}=
+\frac{1}{|\mathcal B_i^{ab}|}
+\sum_{r\in\mathcal B_i^{ab}}(Y_{air}-Y_{bir}),
+\qquad
+\hat\Delta_{ab}=
+\frac{1}{|\mathcal I_{ab}|}\sum_{i\in\mathcal I_{ab}} d_i^{ab}.
+```
+
+$\mathcal I_{ab}=\{i:|\mathcal B_i^{ab}|>0\}$. Equal task weights. For attempt-conditioned sensitivity, restrict to blocks started by both; disclose reduced counts.
+
+Resample independent task blocks, preserving all matched repetitions. For $k=1,\ldots,K$:
+
+```math
+\begin{aligned}
+(i_1^{*(k)},\ldots,i_n^{*(k)}) &\sim \operatorname{Bootstrap}(\mathcal I_{ab}),\\
+\hat\Delta_{ab}^{*(k)} &=\frac{1}{n}\sum_{j=1}^{n}d_{i_j^{*(k)}}^{ab},\\
+\mathrm{CI}_{95\%}&=
+\left[Q_{0.025}(\hat\Delta^*),Q_{0.975}(\hat\Delta^*)\right].
+\end{aligned}
+```
+
+$n=|\mathcal I_{ab}|$. Freeze seed and $K$; resample repository/fixture clusters if dependent. With too few clusters, report paired observations without an interval.
+
+## 6. Latency, usage and cost
+
+For started runs with valid timing records:
+
+```math
+T_{hir}=t_{\mathrm{terminal}}-t_{\mathrm{start}},
+\qquad
+L_h=(Q_{0.50}(\{T_{hir}\}),Q_{0.95}(\{T_{hir}\})).
+```
+
+Include timeout durations and statuses; show success-conditioned latency separately.
+
+An observable usage vector retains provider accounting categories:
+
+```math
+U_{hir}=(u_{\mathrm{input}},u_{\mathrm{output}},u_{\mathrm{cached}},u_{\mathrm{reasoning}}),
+\qquad
+F_{hir}=(f_{\mathrm{calls}},f_{\mathrm{errors}},f_{\mathrm{retries}}).
+```
+
+Missing fields: null. Sum only disjoint documented billable categories.
+
+Given disjoint billable counts $u_{hirj}$ and dated per-token rates $\rho_j$:
+
+```math
+\widehat C_{hir}=\sum_{j\in\mathcal J}\rho_j u_{hirj}.
+```
+
+Separate observed charges, estimates and subscriptions. Missing price/count: N/A.
+
+$K_{hir}=1$ if cost is known for the stated cost type; otherwise $0$.
+
+```math
+\gamma_h=
+\frac{\sum_{i,r} K_{hir}A_{hir}}{\sum_{i,r}A_{hir}},
+\qquad
+\bar C_h^{\mathrm{known}}=
+\frac{\sum_{(i,r):K_{hir}A_{hir}=1} C_{hir}}
+{\sum_{i,r}K_{hir}A_{hir}}.
+```
+
+Conditional mean. Report coverage and counts for each cost type, token field and tool metric separately.
+
+## 7. Results pipeline
+
+```mermaid
+graph TD
+    L["Immutable run records"] --> V["Schema + integrity checks"]
+    V --> G["Independent grader outcomes"]
+    G --> J["Join compatible task / repeat blocks"]
+    V --> C["Availability + telemetry coverage"]
+    J --> S["Success + paired differences"]
+    J --> U["Timing + resource distributions"]
+    C --> O["Results with denominators"]
+    S --> O
+    U --> O
+    O --> RAW["Raw records / manifest"]
+    O --> REP["Plots / intervals / failure breakdown"]
+```
+
+Report tradeoffs, without a composite ranking or universal claim.
+
+## 8. Build sequence
+
+```mermaid
+graph TD
+    P["1. Task schema + frozen protocol"] --> R["2. Offline runner + test adapters"]
+    R --> A["3. Documented harness adapters"]
+    A --> E["4. Repeated pilot + freeze evaluation"]
+    E --> D["5. Results + reproducibility manifest"]
+```
+
+Sequential first; parallel runs require controlled contention tests.
